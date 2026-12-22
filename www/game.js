@@ -5,9 +5,19 @@ const W = 1280;
 const H = 720;
 const GROUND_Y = 580;
 
-let state = "START";
+const STORAGE_LB_KEY = "asteroid_runner_leaderboard_v1";
+const STORAGE_PLAYER_KEY = "asteroid_runner_current_player_v1";
+
+// Optional global API endpoint (leave empty "" to use persistent local storage,
+// or set to "/api/leaderboard" if you connect a backend database like Vercel + MongoDB)
+const LEADERBOARD_API_URL = "/api/leaderboard";
+
+let playerName = (localStorage.getItem(STORAGE_PLAYER_KEY) || "").trim();
+let leaderboard = loadLeaderboard();
+let highScore = getPlayerBestScore(playerName);
+
+let state = "START"; // START | PLAYING | GAMEOVER
 let score = 0;
-let highScore = Number(localStorage.getItem("asteroid_runner_hi") || 0);
 let speed = 420;
 let lastTime = 0;
 let rockTimer = 1.2;
@@ -15,6 +25,164 @@ let asteroidTimer = 2.0;
 let lastMilestone = 0;
 let milestoneFlash = 0;
 let skyBlend = 0; // 0 = Night, 1 = Day
+let newRecordBanner = false;
+
+// DOM elements for Name Prompt & Leaderboard
+const nameModal = document.getElementById("name-modal");
+const nameForm = document.getElementById("name-form");
+const playerNameInput = document.getElementById("player-name-input");
+const btnLeaderboard = document.getElementById("btn-leaderboard");
+const leaderboardModal = document.getElementById("leaderboard-modal");
+const leaderboardList = document.getElementById("leaderboard-list");
+const btnCloseLb = document.getElementById("btn-close-lb");
+const btnChangeName = document.getElementById("btn-change-name");
+
+function loadLeaderboard() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_LB_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((entry) => entry && typeof entry.name === "string" && typeof entry.score === "number")
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveLeaderboard(list) {
+  leaderboard = list
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+  localStorage.setItem(STORAGE_LB_KEY, JSON.stringify(leaderboard));
+}
+
+function getPlayerBestScore(name) {
+  if (!name) return 0;
+  const key = `asteroid_runner_best_${name.toUpperCase()}`;
+  const personal = Number(localStorage.getItem(key) || 0);
+  const inBoard = leaderboard.find((e) => e.name.toUpperCase() === name.toUpperCase());
+  return Math.max(personal, inBoard ? inBoard.score : 0);
+}
+
+async function recordPlayerScore(name, finalScore) {
+  if (!name) return false;
+  const cleanName = name.trim().toUpperCase().slice(0, 16);
+  const key = `asteroid_runner_best_${cleanName}`;
+  const prevBest = getPlayerBestScore(cleanName);
+  const bestForPlayer = Math.max(prevBest, finalScore);
+  localStorage.setItem(key, String(bestForPlayer));
+
+  const updated = [...leaderboard];
+  const existingIdx = updated.findIndex((e) => e.name.toUpperCase() === cleanName);
+  if (existingIdx >= 0) {
+    if (bestForPlayer > updated[existingIdx].score) {
+      updated[existingIdx].score = bestForPlayer;
+    }
+  } else {
+    updated.push({ name: cleanName, score: bestForPlayer });
+  }
+  saveLeaderboard(updated);
+
+  if (LEADERBOARD_API_URL) {
+    try {
+      const res = await fetch(LEADERBOARD_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: cleanName, score: bestForPlayer })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.top5)) saveLeaderboard(data.top5);
+      }
+    } catch (_) {}
+  }
+
+  return finalScore > prevBest && finalScore > 0;
+}
+
+async function syncGlobalLeaderboard() {
+  if (!LEADERBOARD_API_URL) return;
+  try {
+    const res = await fetch(LEADERBOARD_API_URL);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.top5)) {
+        saveLeaderboard(data.top5);
+        highScore = getPlayerBestScore(playerName);
+      }
+    }
+  } catch (_) {}
+}
+
+function renderLeaderboardModal() {
+  leaderboardList.innerHTML = "";
+  if (leaderboard.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty-row";
+    li.textContent = "NO RUNS RECORDED YET — SET THE FIRST RECORD!";
+    leaderboardList.appendChild(li);
+    return;
+  }
+
+  leaderboard.slice(0, 5).forEach((entry, index) => {
+    const li = document.createElement("li");
+    if (index === 0) li.classList.add("top-1");
+    if (playerName && entry.name.toUpperCase() === playerName.toUpperCase()) {
+      li.classList.add("is-me");
+    }
+
+    const left = document.createElement("span");
+    left.textContent = `#${index + 1}  ${entry.name}`;
+
+    const right = document.createElement("span");
+    right.textContent = `${String(entry.score).padStart(5, "0")} PTS`;
+
+    li.appendChild(left);
+    li.appendChild(right);
+    leaderboardList.appendChild(li);
+  });
+}
+
+function isModalOpen() {
+  return !nameModal.classList.contains("hidden") || !leaderboardModal.classList.contains("hidden");
+}
+
+function openNamePrompt(prefill = true) {
+  if (prefill && playerName) playerNameInput.value = playerName;
+  nameModal.classList.remove("hidden");
+  setTimeout(() => playerNameInput.focus(), 30);
+}
+
+// Always prompt for player name on entry so every player sets their callsign first
+openNamePrompt(true);
+syncGlobalLeaderboard();
+
+nameForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const entered = playerNameInput.value.trim().toUpperCase().slice(0, 16);
+  if (!entered) return;
+  playerName = entered;
+  localStorage.setItem(STORAGE_PLAYER_KEY, playerName);
+  highScore = getPlayerBestScore(playerName);
+  nameModal.classList.add("hidden");
+  resetGame();
+});
+
+btnLeaderboard.addEventListener("click", (e) => {
+  e.stopPropagation();
+  renderLeaderboardModal();
+  leaderboardModal.classList.remove("hidden");
+});
+
+btnCloseLb.addEventListener("click", () => {
+  leaderboardModal.classList.add("hidden");
+});
+
+btnChangeName.addEventListener("click", () => {
+  leaderboardModal.classList.add("hidden");
+  openNamePrompt(true);
+});
 
 const player = {
   x: 160,
@@ -113,6 +281,11 @@ window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
 function triggerJump() {
+  if (isModalOpen()) return;
+  if (!playerName) {
+    openNamePrompt(true);
+    return;
+  }
   if (state === "START" || state === "GAMEOVER") {
     resetGame();
     return;
@@ -126,7 +299,7 @@ function triggerJump() {
 }
 
 function setDucking(active) {
-  if (state !== "PLAYING") return;
+  if (isModalOpen() || state !== "PLAYING") return;
   player.ducking = active;
   if (active && !player.grounded) {
     player.vy = Math.max(player.vy, 650);
@@ -134,6 +307,7 @@ function setDucking(active) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (isModalOpen()) return;
   if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
     e.preventDefault();
     triggerJump();
@@ -151,6 +325,7 @@ window.addEventListener("keyup", (e) => {
 });
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (isModalOpen()) return;
   e.preventDefault();
   triggerJump();
 });
@@ -187,6 +362,7 @@ function resetGame() {
   lastMilestone = 0;
   milestoneFlash = 0;
   skyBlend = 0;
+  newRecordBanner = false;
   rocks = [];
   asteroids = [];
   bombs = [];
@@ -223,24 +399,22 @@ function aabb(a, b) {
 }
 
 function update(dt) {
-  if (state !== "PLAYING") return;
+  if (state !== "PLAYING" || isModalOpen()) return;
 
-  // Cycle position every 1000 points:
-  // 0..499   -> Night (1x score)
-  // 500..699 -> Day   (1x score)
-  // 700..999 -> Day + Spaceship 3x frenzy (100 base points * 3 = 300 points -> reaches 1000, then resets to Night!)
   const cyclePos = score % 1000;
   const isSpaceshipPhase = cyclePos >= 700;
 
   const multiplier = isSpaceshipPhase ? 3 : 1;
   score += dt * 12 * multiplier;
 
-  // Smooth sky transition at 500 (Day) and 1000 (Night)
+  if (Math.floor(score) > highScore) {
+    highScore = Math.floor(score);
+  }
+
   const newCyclePos = score % 1000;
   const targetSky = newCyclePos >= 500 ? 1 : 0;
   skyBlend += (targetSky - skyBlend) * Math.min(1, dt * 2.5);
 
-  // Every 200 score tier increases speed and obstacle frequency
   const tier = Math.floor(score / 200);
   const currentMilestone = tier * 200;
   if (currentMilestone > lastMilestone) {
@@ -250,10 +424,9 @@ function update(dt) {
   }
   if (milestoneFlash > 0) milestoneFlash -= dt;
 
-  // Gradual speed ramp + distinct jump every 200 score
-  speed = Math.min(1100, 420 + score * 0.22 + tier * 55);
+  // Slightly smoother speed curve so 500+ is challenging yet achievable
+  speed = Math.min(1040, 400 + score * 0.18 + tier * 42);
 
-  // Parallax mountains & clouds
   for (const layer of mountainLayers) {
     layer.offset = (layer.offset + speed * layer.speedFactor * dt) % (layer.step * 8);
   }
@@ -265,7 +438,6 @@ function update(dt) {
     }
   }
 
-  // Player physics & ducking
   const targetH = player.ducking && player.grounded ? 36 : 64;
   if (player.h !== targetH) {
     player.y += player.h - targetH;
@@ -287,17 +459,16 @@ function update(dt) {
     player.runFrame = 1 - player.runFrame;
   }
 
-  // Ground rocks
   rockTimer -= dt;
   if (rockTimer <= 0) {
-    const cluster = tier >= 1 && Math.random() < Math.min(0.45, tier * 0.12) ? 2 : 1;
+    const cluster = tier >= 1 && Math.random() < Math.min(0.4, tier * 0.1) ? 2 : 1;
     for (let c = 0; c < cluster; c++) {
-      const tall = Math.random() < 0.38;
+      const tall = Math.random() < 0.35;
       const rw = tall ? 38 : 48;
       const rh = tall ? 66 : 42;
       rocks.push({ x: W + 40 + c * 42, y: GROUND_Y - rh, w: rw, h: rh });
     }
-    const minRockGap = Math.max(0.62, 1.55 - tier * 0.14);
+    const minRockGap = Math.max(0.75, 1.65 - tier * 0.12);
     rockTimer = minRockGap + Math.random() * 0.55;
   }
 
@@ -306,16 +477,15 @@ function update(dt) {
     if (rocks[i].x + rocks[i].w < 0) rocks.splice(i, 1);
   }
 
-  // Falling asteroids scattered randomly across the entire game board
+  // Random board-wide falling asteroids
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
-    const salvoCount = Math.min(4, 1 + Math.floor(tier / 2) + (tier % 2 === 1 && Math.random() < 0.5 ? 1 : 0));
+    const salvoCount = Math.min(3, 1 + Math.floor(tier / 2));
     for (let s = 0; s < salvoCount; s++) {
       const size = Math.random() < 0.4 ? 44 : 34;
-      // Pick any random landing spot across the entire width of the board (from left edge to right edge)
       const targetX = 60 + Math.random() * (W - 120);
-      const vy = 520 + tier * 42 + Math.random() * 90;
-      const vx = -140 - tier * 18 - Math.random() * 140;
+      const vy = 490 + tier * 36 + Math.random() * 80;
+      const vx = -130 - tier * 15 - Math.random() * 130;
       const fallDuration = (GROUND_Y + 60) / vy;
       const startX = targetX - vx * fallDuration;
 
@@ -326,11 +496,11 @@ function update(dt) {
         h: size,
         vx,
         vy,
-        warn: 0.65 + s * 0.12,
+        warn: 0.72 + s * 0.12,
         targetX
       });
     }
-    const minAstGap = Math.max(0.85, 2.15 - tier * 0.18);
+    const minAstGap = Math.max(0.95, 2.25 - tier * 0.16);
     asteroidTimer = minAstGap + Math.random() * 0.6;
   }
 
@@ -350,12 +520,11 @@ function update(dt) {
     }
   }
 
-  // Spaceship event (700..999 of every 1000-point cycle)
   const shouldUfoBeActive = newCyclePos >= 700;
   if (shouldUfoBeActive && !ufo.active) {
     ufo.active = true;
     ufo.x = W + 140;
-    ufo.dropTimer = 0.75;
+    ufo.dropTimer = 0.8;
     playBeep(280, 0.25, "sawtooth", 560);
   } else if (!shouldUfoBeActive && ufo.active) {
     ufo.active = false;
@@ -375,17 +544,16 @@ function update(dt) {
         w: 32,
         h: 32,
         vx: -speed * 0.42,
-        vy: 460 + tier * 28,
-        blastRadius: 115
+        vy: 440 + tier * 24,
+        blastRadius: 105
       });
-      ufo.dropTimer = Math.max(0.65, 1.15 - tier * 0.06);
+      ufo.dropTimer = Math.max(0.75, 1.2 - tier * 0.05);
       playBeep(390, 0.1, "triangle", 190);
     }
   } else if (ufo.x < W + 180) {
     ufo.x += 520 * dt;
   }
 
-  // Explosive bombs dropped by the spaceship
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
     b.x += b.vx * dt;
@@ -406,7 +574,6 @@ function update(dt) {
     }
   }
 
-  // Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx * dt;
@@ -416,12 +583,11 @@ function update(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 
-  // Hitboxes
   const hitbox = {
-    x: player.x + 6,
-    y: player.y + 6,
-    w: player.w - 12,
-    h: player.h - 10
+    x: player.x + 8,
+    y: player.y + 8,
+    w: player.w - 16,
+    h: player.h - 12
   };
 
   for (const r of rocks) {
@@ -435,13 +601,11 @@ function update(dt) {
   }
 }
 
-function triggerGameOver() {
+async function triggerGameOver() {
   state = "GAMEOVER";
   const finalScore = Math.floor(score);
-  if (finalScore > highScore) {
-    highScore = finalScore;
-    localStorage.setItem("asteroid_runner_hi", String(highScore));
-  }
+  newRecordBanner = await recordPlayerScore(playerName, finalScore);
+  highScore = getPlayerBestScore(playerName);
   spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#ff4d6d", 24);
   playBeep(180, 0.35, "sawtooth", 50);
 }
@@ -632,17 +796,18 @@ function render() {
 
   const hudColor = skyBlend > 0.55 ? "#0f172a" : "#f8fafc";
   ctx.fillStyle = milestoneFlash > 0 && Math.floor(milestoneFlash * 16) % 2 === 0 ? "#facc15" : hudColor;
-  ctx.font = "bold 26px 'Courier New', monospace";
+  ctx.font = "bold 24px 'Courier New', monospace";
   ctx.textAlign = "right";
-  ctx.fillText(`HI ${String(highScore).padStart(5, "0")}   ${String(Math.floor(score)).padStart(5, "0")}`, W - 36, 48);
+  const labelName = playerName || "GUEST";
+  ctx.fillText(`${labelName}  •  HI ${String(highScore).padStart(5, "0")}   ${String(Math.floor(score)).padStart(5, "0")}`, W - 36, 48);
 
   if (state === "PLAYING" && score % 1000 >= 700) {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(32, 24, 290, 36);
+    ctx.fillRect(130, 22, 290, 36);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 20px 'Courier New', monospace";
-    ctx.fillText("UFO INVASION • 3X SCORE!", 44, 48);
+    ctx.fillText("UFO INVASION • 3X SCORE!", 142, 46);
   }
 
   if (state === "START") {
@@ -659,18 +824,40 @@ function render() {
     ctx.font = "18px 'Courier New', monospace";
     ctx.fillText("SPEED RISES EVERY 200 • DAY AT 500 • 3X UFO FRENZY AT 700", W / 2, H / 2 + 62);
   } else if (state === "GAMEOVER") {
-    ctx.fillStyle = "rgba(11, 14, 23, 0.75)";
+    ctx.fillStyle = "rgba(11, 14, 23, 0.80)";
     ctx.fillRect(0, 0, W, H);
     ctx.textAlign = "center";
     ctx.fillStyle = "#ff4d6d";
-    ctx.font = "bold 52px 'Courier New', monospace";
-    ctx.fillText("IMPACT! GAME OVER", W / 2, H / 2 - 35);
+    ctx.font = "bold 48px 'Courier New', monospace";
+    ctx.fillText("IMPACT! GAME OVER", W / 2, H / 2 - 125);
+
+    if (newRecordBanner) {
+      ctx.fillStyle = "#facc15";
+      ctx.font = "bold 22px 'Courier New', monospace";
+      ctx.fillText(`NEW PERSONAL RECORD FOR ${playerName}!`, W / 2, H / 2 - 84);
+    }
+
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 24px 'Courier New', monospace";
-    ctx.fillText(`SCORE: ${Math.floor(score)}   |   BEST: ${highScore}`, W / 2, H / 2 + 18);
+    ctx.fillText(`SCORE: ${Math.floor(score)}   |   BEST: ${highScore}`, W / 2, H / 2 - 48);
+
+    // Inline Top 5 Leaderboard on Game Over screen
+    ctx.fillStyle = "#5eead4";
+    ctx.font = "bold 20px 'Courier New', monospace";
+    ctx.fillText("— TOP 5 RUNNERS —", W / 2, H / 2 - 6);
+
+    const top5 = leaderboard.slice(0, 5);
+    top5.forEach((entry, i) => {
+      const yPos = H / 2 + 28 + i * 30;
+      const isMe = playerName && entry.name.toUpperCase() === playerName.toUpperCase();
+      ctx.fillStyle = i === 0 ? "#facc15" : isMe ? "#5eead4" : "#cbd5e1";
+      ctx.font = "bold 20px 'Courier New', monospace";
+      ctx.fillText(`#${i + 1}  ${entry.name.padEnd(16, " ")}  ${String(entry.score).padStart(5, "0")}`, W / 2, yPos);
+    });
+
     ctx.fillStyle = "#94a3b8";
     ctx.font = "20px 'Courier New', monospace";
-    ctx.fillText("PRESS SPACE OR TAP TO PLAY AGAIN", W / 2, H / 2 + 64);
+    ctx.fillText("PRESS SPACE OR TAP TO PLAY AGAIN", W / 2, H / 2 + 195);
   }
 }
 
