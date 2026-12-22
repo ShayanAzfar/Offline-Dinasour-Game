@@ -230,13 +230,12 @@ function update(dt) {
   // 500..699 -> Day   (1x score)
   // 700..999 -> Day + Spaceship 3x frenzy (100 base points * 3 = 300 points -> reaches 1000, then resets to Night!)
   const cyclePos = score % 1000;
-  const isDay = cyclePos >= 500;
   const isSpaceshipPhase = cyclePos >= 700;
 
   const multiplier = isSpaceshipPhase ? 3 : 1;
   score += dt * 12 * multiplier;
 
-  // Check if crossing 1000-point boundary into Night
+  // Smooth sky transition at 500 (Day) and 1000 (Night)
   const newCyclePos = score % 1000;
   const targetSky = newCyclePos >= 500 ? 1 : 0;
   skyBlend += (targetSky - skyBlend) * Math.min(1, dt * 2.5);
@@ -288,7 +287,7 @@ function update(dt) {
     player.runFrame = 1 - player.runFrame;
   }
 
-  // Ground rocks (spawn faster every 200 score, and can spawn double clusters at higher tiers)
+  // Ground rocks
   rockTimer -= dt;
   if (rockTimer <= 0) {
     const cluster = tier >= 1 && Math.random() < Math.min(0.45, tier * 0.12) ? 2 : 1;
@@ -307,20 +306,26 @@ function update(dt) {
     if (rocks[i].x + rocks[i].w < 0) rocks.splice(i, 1);
   }
 
-  // Falling asteroids (count per wave increases every 200 score)
+  // Falling asteroids scattered randomly across the entire game board
   asteroidTimer -= dt;
   if (asteroidTimer <= 0) {
     const salvoCount = Math.min(4, 1 + Math.floor(tier / 2) + (tier % 2 === 1 && Math.random() < 0.5 ? 1 : 0));
     for (let s = 0; s < salvoCount; s++) {
       const size = Math.random() < 0.4 ? 44 : 34;
-      const targetX = player.x + 70 + s * 145 + Math.random() * 110;
+      // Pick any random landing spot across the entire width of the board (from left edge to right edge)
+      const targetX = 60 + Math.random() * (W - 120);
+      const vy = 520 + tier * 42 + Math.random() * 90;
+      const vx = -140 - tier * 18 - Math.random() * 140;
+      const fallDuration = (GROUND_Y + 60) / vy;
+      const startX = targetX - vx * fallDuration;
+
       asteroids.push({
-        x: targetX + 140,
+        x: startX,
         y: -60 - s * 45,
         w: size,
         h: size,
-        vx: -210 - tier * 22 - Math.random() * 70,
-        vy: 520 + tier * 42,
+        vx,
+        vy,
         warn: 0.65 + s * 0.12,
         targetX
       });
@@ -358,7 +363,7 @@ function update(dt) {
 
   if (ufo.active) {
     ufo.bobTimer += dt * 3.2;
-    ufo.targetX = W * 0.52 + Math.sin(ufo.bobTimer * 0.7) * 260;
+    ufo.targetX = W * 0.52 + Math.sin(ufo.bobTimer * 0.7) * 320;
     ufo.x += (ufo.targetX - ufo.x) * Math.min(1, dt * 3.5);
     ufo.y = 110 + Math.sin(ufo.bobTimer * 2) * 16;
 
@@ -377,7 +382,6 @@ function update(dt) {
       playBeep(390, 0.1, "triangle", 190);
     }
   } else if (ufo.x < W + 180) {
-    // Fly spaceship off screen once 1000 milestone is reached
     ufo.x += 520 * dt;
   }
 
@@ -393,7 +397,6 @@ function update(dt) {
       spawnParticles(impactX, GROUND_Y - 10, "#facc15", 14);
       playBeep(85, 0.26, "sawtooth", 32);
 
-      // Blast wave check near player on ground
       const playerCenterX = player.x + player.w / 2;
       if (player.grounded && Math.abs(playerCenterX - impactX) < b.blastRadius) {
         bombs.splice(i, 1);
@@ -534,7 +537,6 @@ function drawSpaceship() {
   const ux = Math.floor(ufo.x);
   const uy = Math.floor(ufo.y);
 
-  // Tractor / warning glow beam
   ctx.fillStyle = "rgba(239, 68, 68, 0.14)";
   ctx.beginPath();
   ctx.moveTo(ux - 24, uy + 24);
@@ -544,19 +546,16 @@ function drawSpaceship() {
   ctx.closePath();
   ctx.fill();
 
-  // Glass dome
   ctx.fillStyle = "#38bdf8";
   ctx.fillRect(ux - 26, uy - 22, 52, 24);
   ctx.fillStyle = "#bae6fd";
   ctx.fillRect(ux - 16, uy - 18, 16, 10);
 
-  // Saucer hull
   ctx.fillStyle = "#cbd5e1";
   ctx.fillRect(ux - 56, uy, 112, 18);
   ctx.fillStyle = "#64748b";
   ctx.fillRect(ux - 40, uy + 18, 80, 10);
 
-  // Blinking red/yellow lights
   const blink = Math.floor(ufo.bobTimer * 4) % 2 === 0;
   ctx.fillStyle = blink ? "#ef4444" : "#facc15";
   ctx.fillRect(ux - 42, uy + 6, 10, 6);
@@ -568,37 +567,31 @@ function drawBomb(b) {
   const bx = Math.floor(b.x);
   const by = Math.floor(b.y);
 
-  // Ground blast radius indicator as bomb gets low
   if (by > 260) {
     const alpha = Math.min(0.65, (by - 260) / 320);
     ctx.fillStyle = `rgba(239, 68, 68, ${alpha})`;
     ctx.fillRect(bx + b.w / 2 - b.blastRadius, GROUND_Y - 5, b.blastRadius * 2, 5);
   }
 
-  // Explosive orb
   ctx.fillStyle = "#1e293b";
   ctx.fillRect(bx + 4, by, b.w - 8, b.h);
   ctx.fillRect(bx, by + 4, b.w, b.h - 8);
   ctx.fillStyle = "#ef4444";
   ctx.fillRect(bx + 6, by + 6, b.w - 12, b.h - 12);
-  // Flashing core
   ctx.fillStyle = "#facc15";
   ctx.fillRect(bx + 11, by + 11, 10, 10);
 }
 
 function render() {
-  // Sky transitions smoothly between Night (#0f172a) and Day (#7dd3fc)
   const skyColor = lerpHex("#0f172a", "#7dd3fc", skyBlend);
   ctx.fillStyle = skyColor;
   ctx.fillRect(0, 0, W, H);
 
-  // Stars fade out during Day
   if (skyBlend < 0.85) {
     ctx.fillStyle = `rgba(226, 232, 240, ${1 - skyBlend})`;
     for (const s of stars) ctx.fillRect(s.x, s.y, s.size, s.size);
   }
 
-  // Pixel clouds appear during Day
   if (skyBlend > 0.15) {
     ctx.fillStyle = `rgba(255, 255, 255, ${skyBlend * 0.85})`;
     for (const c of clouds) {
@@ -607,7 +600,6 @@ function render() {
     }
   }
 
-  // Crescent Moon (Night) / Pixel Sun (Day)
   if (skyBlend < 0.5) {
     ctx.fillStyle = "#fef08a";
     ctx.fillRect(W - 210, 75, 56, 56);
@@ -620,36 +612,30 @@ function render() {
     ctx.fillRect(W - 204, 82, 42, 42);
   }
 
-  // Parallax mountains
   for (const layer of mountainLayers) drawMountains(layer);
 
-  // Ground
   ctx.fillStyle = lerpHex("#1e293b", "#4d7c0f", skyBlend);
   ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
   ctx.fillStyle = lerpHex("#475569", "#84cc16", skyBlend);
   ctx.fillRect(0, GROUND_Y, W, 6);
 
-  // Entities & Player
   for (const r of rocks) drawRock(r);
   for (const ast of asteroids) drawAsteroid(ast);
   drawSpaceship();
   for (const b of bombs) drawBomb(b);
   drawPlayer();
 
-  // Particles
   for (const p of particles) {
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
 
-  // HUD
   const hudColor = skyBlend > 0.55 ? "#0f172a" : "#f8fafc";
   ctx.fillStyle = milestoneFlash > 0 && Math.floor(milestoneFlash * 16) % 2 === 0 ? "#facc15" : hudColor;
   ctx.font = "bold 26px 'Courier New', monospace";
   ctx.textAlign = "right";
   ctx.fillText(`HI ${String(highScore).padStart(5, "0")}   ${String(Math.floor(score)).padStart(5, "0")}`, W - 36, 48);
 
-  // 3x Frenzy badge during Spaceship phase (700..999 of each 1000 cycle)
   if (state === "PLAYING" && score % 1000 >= 700) {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ef4444";
