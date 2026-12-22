@@ -93,6 +93,36 @@ canvas {
   background: rgba(30, 41, 59, 0.95);
 }
 
+#btn-outfits {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: 432px;
+  z-index: 15;
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid #38bdf8;
+  color: #f8fafc;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 14px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#btn-outfits:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+
+#outfits-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 14px 0 18px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 #skins-grid {
   display: flex;
   flex-direction: column;

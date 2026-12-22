@@ -87,6 +87,23 @@ const SKINS = [
 
 let selectedSkinId = "teal";
 
+const btnOutfits = document.getElementById("btn-outfits");
+const outfitsModal = document.getElementById("outfits-modal");
+const outfitsGrid = document.getElementById("outfits-grid");
+const outfitsBestLabel = document.getElementById("outfits-best-label");
+const btnCloseOutfits = document.getElementById("btn-close-outfits");
+
+const OUTFITS = [
+  { id: "none", name: "NO OUTFIT", reqScore: 0, badge: "#475569", accent: "#94a3b8" },
+  { id: "shades", name: "COOL SUNGLASSES", reqScore: 150, badge: "#0f172a", accent: "#38bdf8" },
+  { id: "ninja", name: "CRIMSON HEADBAND", reqScore: 300, badge: "#ef4444", accent: "#fef08a" },
+  { id: "witch", name: "HALLOWEEN WITCH HAT", reqScore: 450, badge: "#6b21a8", accent: "#f97316" },
+  { id: "santa", name: "SANTA HAT & COAT", reqScore: 650, badge: "#dc2626", accent: "#f8fafc" },
+  { id: "astro", name: "SPACE HELMET", reqScore: 900, badge: "#e2e8f0", accent: "#38bdf8" },
+];
+
+let selectedOutfitId = "none";
+
 // Player (procedural pixel runner)
 const player = {
   x: 160,
@@ -175,6 +192,7 @@ function syncPersonalBest() {
   if (!playerName) {
     highScore = 0;
     loadSelectedSkin();
+    loadSelectedOutfit();
     return;
   }
   const savedPersonal = Number(localStorage.getItem(`asteroid_hi_${playerName.toUpperCase()}`) || 0);
@@ -277,6 +295,82 @@ function renderSkinsGrid() {
   });
 }
 
+function getActiveOutfit() {
+  const found = OUTFITS.find((o) => o.id === selectedOutfitId);
+  if (found && highScore >= found.reqScore) return found;
+  return OUTFITS[0];
+}
+
+function loadSelectedOutfit() {
+  const key = `asteroid_outfit_${(playerName || "GUEST").toUpperCase()}`;
+  const saved = localStorage.getItem(key) || "none";
+  const match = OUTFITS.find((o) => o.id === saved);
+  selectedOutfitId = match && highScore >= match.reqScore ? match.id : "none";
+}
+
+function selectOutfit(outfitId) {
+  const outfit = OUTFITS.find((o) => o.id === outfitId);
+  if (!outfit || highScore < outfit.reqScore) return;
+  selectedOutfitId = outfit.id;
+  const key = `asteroid_outfit_${(playerName || "GUEST").toUpperCase()}`;
+  localStorage.setItem(key, selectedOutfitId);
+  playBeep(620, 0.08, "triangle", 820);
+  renderOutfitsGrid();
+}
+
+function renderOutfitsGrid() {
+  if (!outfitsGrid) return;
+  if (outfitsBestLabel) {
+    outfitsBestLabel.textContent = `YOUR BEST SCORE: ${String(highScore).padStart(5, "0")}`;
+  }
+  outfitsGrid.innerHTML = "";
+
+  OUTFITS.forEach((outfit) => {
+    const unlocked = highScore >= outfit.reqScore;
+    const equipped = selectedOutfitId === outfit.id;
+
+    const row = document.createElement("div");
+    row.className = `skin-row${equipped ? " equipped" : ""}${!unlocked ? " locked" : ""}`;
+
+    const swatch = document.createElement("div");
+    swatch.className = "skin-swatch";
+    swatch.style.background = outfit.badge;
+    swatch.style.borderColor = outfit.accent;
+
+    const info = document.createElement("div");
+    info.className = "skin-info";
+    const title = document.createElement("strong");
+    title.textContent = outfit.name;
+    const req = document.createElement("span");
+    req.textContent = outfit.reqScore === 0 ? "DEFAULT GEAR" : `UNLOCK AT ${outfit.reqScore} PTS`;
+    info.appendChild(title);
+    info.appendChild(req);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "skin-action-btn";
+    if (!unlocked) {
+      btn.textContent = "LOCKED";
+      btn.disabled = true;
+    } else if (equipped) {
+      btn.textContent = "EQUIPPED";
+      btn.disabled = true;
+    } else {
+      btn.textContent = "EQUIP";
+      btn.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        selectOutfit(outfit.id);
+      });
+    }
+
+    row.appendChild(swatch);
+    row.appendChild(info);
+    row.appendChild(btn);
+    outfitsGrid.appendChild(row);
+  });
+}
+
+
 async function submitScoreToLeaderboard(name, finalScore) {
   const cleanName = name.trim().toUpperCase().slice(0, 16);
   if (!cleanName || finalScore <= 0) return;
@@ -342,6 +436,7 @@ function openNamePrompt() {
   if (nameModal) nameModal.classList.remove("hidden");
   if (leaderboardModal) leaderboardModal.classList.add("hidden");
   if (skinsModal) skinsModal.classList.add("hidden");
+  if (outfitsModal) outfitsModal.classList.add("hidden");
   setTimeout(() => playerNameInput && playerNameInput.focus(), 50);
 }
 
@@ -418,6 +513,31 @@ if (btnCloseSkins) {
   });
 }
 
+if (btnOutfits) {
+  btnOutfits.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (state === "PLAYING") {
+      state = "PAUSED";
+      if (btnPause) btnPause.textContent = "RESUME";
+    }
+    renderOutfitsGrid();
+    outfitsModal.classList.remove("hidden");
+  });
+}
+
+if (btnCloseOutfits) {
+  btnCloseOutfits.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    outfitsModal.classList.add("hidden");
+    if (state === "PAUSED") {
+      state = "PLAYING";
+      lastTime = performance.now();
+      if (btnPause) btnPause.textContent = "PAUSE";
+    }
+  });
+}
+
+
 // Responsive 16:9 canvas scaling for PC, tablet & phone
 function resizeCanvas() {
   const aspect = W / H;
@@ -442,9 +562,11 @@ function isModalOpen() {
   return (
     (nameModal && !nameModal.classList.contains("hidden")) ||
     (leaderboardModal && !leaderboardModal.classList.contains("hidden")) ||
-    (skinsModal && !skinsModal.classList.contains("hidden"))
+    (skinsModal && !skinsModal.classList.contains("hidden")) ||
+    (outfitsModal && !outfitsModal.classList.contains("hidden"))
   );
 }
+
 
 // Pause / Resume toggle
 function togglePause() {
@@ -977,6 +1099,51 @@ function drawPlayer() {
     ctx.fillRect(px + 26, py + player.h - 12, 8, 12);
   }
 
+    const outfit = getActiveOutfit();
+
+  if (outfit.id === "shades") {
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(px + 22, py + 5, 26, 8);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(px + 26, py + 7, 6, 3);
+    ctx.fillRect(px + 38, py + 7, 6, 3);
+  } else if (outfit.id === "ninja") {
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(px + 13, py + 3, player.w - 13, 5);
+    ctx.fillRect(px + 4, py + 4, 10, 4);
+    ctx.fillRect(px, py + 8, 8, 4);
+  } else if (outfit.id === "witch") {
+    ctx.fillStyle = "#581c87";
+    ctx.fillRect(px + 8, py - 4, player.w - 2, 5);
+    ctx.fillRect(px + 16, py - 14, 24, 10);
+    ctx.fillRect(px + 21, py - 24, 14, 10);
+    ctx.fillRect(px + 26, py - 30, 6, 6);
+    ctx.fillStyle = "#f97316";
+    ctx.fillRect(px + 16, py - 8, 24, 4);
+    ctx.fillStyle = "#fde047";
+    ctx.fillRect(px + 25, py - 9, 6, 6);
+  } else if (outfit.id === "santa") {
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(px + 8, py + 22, player.w - 16, player.h - 34);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(px + 22, py + 22, 6, player.h - 34);
+    ctx.fillRect(px + 12, py - 4, player.w - 10, 5);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(px + 15, py - 13, 24, 9);
+    ctx.fillRect(px + 11, py - 17, 14, 6);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(px + 6, py - 16, 6, 6);
+  } else if (outfit.id === "astro") {
+    ctx.fillStyle = "rgba(226, 232, 240, 0.35)";
+    ctx.fillRect(px + 10, py - 6, player.w - 6, 30);
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px + 10, py - 6, player.w - 6, 30);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(px + 28, py + 4, 18, 10);
+  }
+
+
   if (powerState.shield) {
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 4;
@@ -1270,5 +1437,6 @@ if (!playerName) {
 } else {
   syncPersonalBest();
   loadSelectedSkin();
+  loadSelectedOutfit();
 }
 requestAnimationFrame(loop);

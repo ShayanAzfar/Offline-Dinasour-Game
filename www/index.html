@@ -30,7 +30,18 @@
     <button id="btn-sfx" type="button" aria-label="Toggle Sound">SFX: ON</button>
     <button id="btn-pause" type="button" aria-label="Pause">PAUSE</button>
     <button id="btn-skins" type="button" aria-label="Skins">SKINS</button>
-    >
+    <button id="btn-outfits" type="button" aria-label="Outfits">OUTFITS</button>
+
+    <div id="outfits-modal" class="overlay-modal hidden">
+      <div class="modal-card">
+        <h2>RUNNER OUTFITS</h2>
+        <p id="outfits-best-label">YOUR BEST: 00000</p>
+        <div id="outfits-grid"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-close-outfits">CLOSE</button>
+        </div>
+      </div>
+    </div>
 
     <div id="skins-modal" class="overlay-modal hidden">
       <div class="modal-card">
