@@ -32,8 +32,10 @@
 
 Desktop View:
 
-<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/756887c3-04a4-41d3-b4d0-812a53f2826c" />
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/7c6c5f34-0d43-4d10-97a7-a9ca0a1abeea" />
+
 
 Mobile View:
 
-<img width="277" height="490" alt="image" src="https://github.com/user-attachments/assets/a62529bb-be70-40c2-ad37-e756fc6e4d4b" />
+<img width="494" height="656" alt="image" src="https://github.com/user-attachments/assets/7fe55adc-6651-443b-bf4d-832e294435ff" />
+
