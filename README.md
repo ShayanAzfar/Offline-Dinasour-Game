@@ -25,8 +25,8 @@
 
 Desktop View:
 
-![Desktop View](<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/756887c3-04a4-41d3-b4d0-812a53f2826c" />)
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/756887c3-04a4-41d3-b4d0-812a53f2826c" />
 
 Mobile View:
 
-![Mobile View](<img width="277" height="490" alt="image" src="https://github.com/user-attachments/assets/a62529bb-be70-40c2-ad37-e756fc6e4d4b" />)
+<img width="277" height="490" alt="image" src="https://github.com/user-attachments/assets/a62529bb-be70-40c2-ad37-e756fc6e4d4b" />
