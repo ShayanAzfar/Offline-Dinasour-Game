@@ -4,7 +4,7 @@
 
 ## Description:
 
-### It is a full-stack browser game built with procedural pixel art on HTML5 Canvas and a serverless MongoDB leaderboard. Players enter their callsign before running, dodge ground boulders and random board-wide falling asteroids, survive speed jumps every 200 points, experience a Night-to-Day transition at 500 points, and enter a 3x score UFO bomb frenzy from 700 to 1,000 points while competing for a spot on the global Top 5 leaderboard.
+### It is a full-stack browser game built with procedural pixel art on HTML and a serverless MongoDB leaderboard. Players enter their username before running, dodge ground boulders and random board-wide falling asteroids, survive speed jumps every 200 points, experience a Night-to-Day transition at 500 points, and enter a 3x score UFO bomb frenzy from 700 to 1,000 points while competing for a spot on the global Top 5 leaderboard.
 
 ## Technologies:
 
