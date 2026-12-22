@@ -34,7 +34,7 @@ canvas {
 #btn-leaderboard {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
+  left: 18px;
   z-index: 15;
   background: rgba(15, 23, 42, 0.85);
   border: 2px solid #5eead4;
@@ -56,7 +56,7 @@ canvas {
 #btn-skins {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
-  left: 222px;
+  left: 336px;
   z-index: 15;
   background: rgba(15, 23, 42, 0.85);
   border: 2px solid #f472b6;
@@ -72,7 +72,7 @@ canvas {
 #btn-sfx {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
-  left: 318px;
+  left: 118px;
   z-index: 15;
   background: rgba(15, 23, 42, 0.85);
   border: 2px solid #facc15;
@@ -301,7 +301,7 @@ canvas {
 #btn-pause {
   position: absolute;
   top: max(18px, env(safe-area-inset-top));
-  left: 118px;
+  left: 232px;
   z-index: 15;
   background: rgba(15, 23, 42, 0.85);
   border: 2px solid #94a3b8;

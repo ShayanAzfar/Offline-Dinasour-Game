@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Asteroid Runner</title>
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <div id="game-wrap">
     <canvas id="game"></canvas>
@@ -16,23 +19,18 @@
         <h2>ASTEROID RUNNER</h2>
         <p>ENTER YOUR CALLSIGN TO TRACK YOUR HIGH SCORE &amp; COMPETE FOR THE TOP 5</p>
         <form id="name-form" autocomplete="off">
-          <input
-            type="text"
-            id="player-name-input"
-            maxlength="16"
-            placeholder="YOUR NAME (E.G. SHAYAN)"
-            required
-          />
+          <input type="text" id="player-name-input" maxlength="16" placeholder="YOUR NAME (E.G. SHAYAN)" required />
           <button type="submit" id="start-run-btn">START RUNNING</button>
         </form>
       </div>
     </div>
 
-    <!-- Top 5 Leaderboard & Pause Buttons -->
+    <!-- Top-Left Action Buttons -->
     <button id="btn-leaderboard" type="button" aria-label="Leaderboard">TOP 5</button>
-    <button id="btn-sfx" type="biutton" aria-label="Toggle Sound">SFX: ON</button>
+    <button id="btn-sfx" type="button" aria-label="Toggle Sound">SFX: ON</button>
     <button id="btn-pause" type="button" aria-label="Pause">PAUSE</button>
     <button id="btn-skins" type="button" aria-label="Skins">SKINS</button>
+    >
 
     <div id="skins-modal" class="overlay-modal hidden">
       <div class="modal-card">
@@ -64,4 +62,5 @@
   </div>
   <script src="game.js"></script>
 </body>
+
 </html>
