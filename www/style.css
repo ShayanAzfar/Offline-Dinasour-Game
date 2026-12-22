@@ -196,6 +196,27 @@ canvas {
   flex: 1;
 }
 
+#btn-pause {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: 118px;
+  z-index: 15;
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid #94a3b8;
+  color: #f8fafc;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 14px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#btn-pause:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+
+
 #touch-controls {
   position: absolute;
   bottom: max(18px, env(safe-area-inset-bottom));
