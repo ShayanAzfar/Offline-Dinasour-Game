@@ -1,22 +1,52 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Offline Dinasour Game</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Asteroid Runner</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    
+  <div id="game-wrap">
+    <canvas id="game"></canvas>
 
-    <div id="game-wrap">
-        <canvas id="game"></canvas>
-
-        <div id="touch-controls">
-            <button id="btn-duck" aria-label="Duck">DUCK</button>
-            <button id="btn-jump" aria-label="Jump">JUMP</button>
-        </div>
+    <!-- Name Prompt Modal -->
+    <div id="name-modal" class="overlay-modal">
+      <div class="modal-card">
+        <h2>ASTEROID RUNNER</h2>
+        <p>ENTER YOUR CALLSIGN TO TRACK YOUR HIGH SCORE &amp; COMPETE FOR THE TOP 5</p>
+        <form id="name-form" autocomplete="off">
+          <input
+            type="text"
+            id="player-name-input"
+            maxlength="16"
+            placeholder="YOUR NAME (E.G. SHAYAN)"
+            required
+          />
+          <button type="submit" id="start-run-btn">START RUNNING</button>
+        </form>
+      </div>
     </div>
-    <script src="game.js"></script>
+
+    <!-- Top 5 Leaderboard Button & Panel -->
+    <button id="btn-leaderboard" type="button" aria-label="Leaderboard">TOP 5</button>
+    <div id="leaderboard-modal" class="overlay-modal hidden">
+      <div class="modal-card">
+        <h2>TOP 5 RUNNERS</h2>
+        <ol id="leaderboard-list"></ol>
+        <div class="modal-actions">
+          <button type="button" id="btn-change-name" class="secondary-btn">CHANGE NAME</button>
+          <button type="button" id="btn-close-lb">CLOSE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile / Tablet Touch Controls (hidden on desktop mouse/keyboard) -->
+    <div id="touch-controls">
+      <button id="btn-duck" type="button" aria-label="Duck">DUCK</button>
+      <button id="btn-jump" type="button" aria-label="Jump">JUMP</button>
+    </div>
+  </div>
+  <script src="game.js"></script>
 </body>
 </html>
