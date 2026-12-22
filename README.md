@@ -8,10 +8,10 @@
 
 ## Features:
 
-###* **Dynamic Progression & Cycles:** Speed increases every 200 points, Night shifts to Day at 500 points, and a UFO triggers a 3x score bomb frenzy from 700 to 1,000 points.
-###* **Collectible Power-Ups:** Energy Shield (absorbs one obstacle impact) and Chrono Slow-Mo (slows hazards for 5 seconds) spawn randomly every 400–700 points.
-###* **Unlockable Skins & Outfits:** Climb your personal best score to unlock 5 runner colorways (`Cyber Teal` to `Omega White`) and 6 pixel accessories (`Cool Sunglasses`, `Crimson Headband`, `Halloween Witch Hat`, `Santa Hat & Coat`, and `Space Helmet`).
-###* **Global Top 5 Leaderboard:** Syncs high scores across all players via Vercel Serverless Functions and MongoDB Atlas.
+### * **Dynamic Progression & Cycles:** Speed increases every 200 points, Night shifts to Day at 500 points, and a UFO triggers a 3x score bomb frenzy from 700 to 1,000 points.
+### * **Collectible Power-Ups:** Energy Shield (absorbs one obstacle impact) and Chrono Slow-Mo (slows hazards for 5 seconds) spawn randomly every 400–700 points.
+### * **Unlockable Skins & Outfits:** Climb your personal best score to unlock 5 runner colorways (`Cyber Teal` to `Omega White`) and 6 pixel accessories (`Cool Sunglasses`, `Crimson Headband`, `Halloween Witch Hat`, `Santa Hat & Coat`, and `Space Helmet`).
+### * **Global Top 5 Leaderboard:** Syncs high scores across all players via Vercel Serverless Functions and MongoDB Atlas.
 
 ## Technologies:
 
