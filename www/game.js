@@ -23,6 +23,17 @@ let ufoBombTimer = 0.85;
 let playerName = localStorage.getItem(PLAYER_NAME_KEY) || "";
 let leaderboardData = [];
 
+// Power-up spawn scheduling (random score threshold between 400 and 700 each cycle)
+let nextPowerupScore = 400 + Math.floor(Math.random() * 301);
+let activePowerups = []; // collectible orbs on screen
+
+// Active power-up effects on player
+const powerState = {
+  shield: false,
+  slowMoTimer: 0 // remaining seconds of Slow-Mo Chrono
+};
+const SLOWMO_DURATION = 5.0;
+
 // DOM elements
 const nameModal = document.getElementById("name-modal");
 const nameForm = document.getElementById("name-form");
@@ -152,7 +163,6 @@ async function submitScoreToLeaderboard(name, finalScore) {
 
   localStorage.setItem(`asteroid_hi_${cleanName}`, String(Math.max(highScore, finalScore)));
 
-  // Update local fallback list immediately
   const merged = [...leaderboardData];
   const existingIdx = merged.findIndex((e) => e.name.toUpperCase() === cleanName);
   if (existingIdx >= 0) {
@@ -390,6 +400,45 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+function scheduleNextPowerup(currentScore) {
+  // Random interval between 400 and 700 score points from current score
+  const randomDelta = 400 + Math.floor(Math.random() * 301);
+  nextPowerupScore = currentScore + randomDelta;
+}
+
+function spawnRandomPowerup() {
+  const type = Math.random() < 0.5 ? "SHIELD" : "SLOWMO";
+  const heights = [GROUND_Y - 56, GROUND_Y - 135, GROUND_Y - 195];
+  const yPos = heights[Math.floor(Math.random() * heights.length)];
+  activePowerups.push({
+    type,
+    x: W + 50,
+    y: yPos,
+    baseY: yPos,
+    w: 36,
+    h: 36,
+    bobPhase: Math.random() * Math.PI * 2
+  });
+}
+
+function activatePowerup(type) {
+  if (type === "SHIELD") {
+    powerState.shield = true;
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#38bdf8", 18);
+    playBeep(520, 0.12, "triangle", 880);
+  } else if (type === "SLOWMO") {
+    powerState.slowMoTimer = SLOWMO_DURATION;
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#c084fc", 18);
+    playBeep(660, 0.18, "sine", 330);
+  }
+}
+
+function consumeShield(obstacleX, obstacleY) {
+  powerState.shield = false;
+  spawnParticles(obstacleX, obstacleY, "#38bdf8", 26);
+  playBeep(240, 0.22, "sawtooth", 90);
+}
+
 function resetGame() {
   state = "PLAYING";
   score = 0;
@@ -399,6 +448,11 @@ function resetGame() {
   asteroids = [];
   bombs = [];
   particles = [];
+  activePowerups = [];
+  powerState.shield = false;
+  powerState.slowMoTimer = 0;
+  // First power-up spawns randomly between score 400 and 700
+  nextPowerupScore = 400 + Math.floor(Math.random() * 301);
   ufo.active = false;
   ufo.x = W + 120;
   player.h = 64;
@@ -452,12 +506,25 @@ function getSpeedTier() {
 function update(dt) {
   if (state !== "PLAYING") return;
 
+  // Update Slow-Mo Chrono timer
+  if (powerState.slowMoTimer > 0) {
+    powerState.slowMoTimer = Math.max(0, powerState.slowMoTimer - dt);
+  }
+  const timeScale = powerState.slowMoTimer > 0 ? 0.58 : 1.0;
+  const worldDt = dt * timeScale;
+
   const ufoMode = isUfoFrenzy();
   const multiplier = ufoMode ? 3 : 1;
-  const baseDelta = dt * 12;
+  const baseDelta = worldDt * 12;
 
   baseProgress += baseDelta;
   score += baseDelta * multiplier;
+
+  // Check if score reached random 400-700 power-up spawn threshold
+  if (score >= nextPowerupScore) {
+    spawnRandomPowerup();
+    scheduleNextPowerup(score);
+  }
 
   // Gradual speed ramp + distinct jump every 200 score
   const tier = getSpeedTier();
@@ -465,14 +532,14 @@ function update(dt) {
 
   // Parallax mountains & daytime clouds
   for (const layer of mountainLayers) {
-    layer.offset = (layer.offset + speed * layer.speedFactor * dt) % (layer.step * 8);
+    layer.offset = (layer.offset + speed * layer.speedFactor * worldDt) % (layer.step * 8);
   }
   for (const c of clouds) {
-    c.x -= c.speed * dt;
+    c.x -= c.speed * worldDt;
     if (c.x + c.w < 0) c.x = W + 60;
   }
 
-  // Player height & gravity
+  // Player height & gravity (player stays snappy even during Slow-Mo)
   const targetH = player.ducking && player.grounded ? 36 : 64;
   if (player.h !== targetH) {
     player.y += player.h - targetH;
@@ -494,8 +561,32 @@ function update(dt) {
     player.runFrame = 1 - player.runFrame;
   }
 
-  // Ground rocks (scales with 200-score tiers; double clusters at higher tiers)
-  rockTimer -= dt;
+  // Move & bob collectible power-up orbs
+  const playerBox = {
+    x: player.x,
+    y: player.y,
+    w: player.w,
+    h: player.h
+  };
+
+  for (let i = activePowerups.length - 1; i >= 0; i--) {
+    const p = activePowerups[i];
+    p.x -= speed * 0.88 * worldDt;
+    p.bobPhase += dt * 5.5;
+    p.y = p.baseY + Math.sin(p.bobPhase) * 8;
+
+    if (aabb(playerBox, p)) {
+      activatePowerup(p.type);
+      activePowerups.splice(i, 1);
+      continue;
+    }
+    if (p.x + p.w < 0) {
+      activePowerups.splice(i, 1);
+    }
+  }
+
+  // Ground rocks
+  rockTimer -= worldDt;
   if (rockTimer <= 0) {
     const clusterCount = tier >= 2 && Math.random() < 0.35 ? 2 : 1;
     for (let c = 0; c < clusterCount; c++) {
@@ -509,12 +600,12 @@ function update(dt) {
   }
 
   for (let i = rocks.length - 1; i >= 0; i--) {
-    rocks[i].x -= speed * dt;
+    rocks[i].x -= speed * worldDt;
     if (rocks[i].x + rocks[i].w < 0) rocks.splice(i, 1);
   }
 
-  // Random board-wide falling asteroids (salvo count rises every 200 points)
-  asteroidTimer -= dt;
+  // Random board-wide falling asteroids
+  asteroidTimer -= worldDt;
   if (asteroidTimer <= 0) {
     const salvo = Math.min(3, 1 + Math.floor(tier / 2));
     for (let s = 0; s < salvo; s++) {
@@ -543,11 +634,11 @@ function update(dt) {
   for (let i = asteroids.length - 1; i >= 0; i--) {
     const ast = asteroids[i];
     if (ast.warn > 0) {
-      ast.warn -= dt;
+      ast.warn -= worldDt;
       continue;
     }
-    ast.x += ast.vx * dt;
-    ast.y += ast.vy * dt;
+    ast.x += ast.vx * worldDt;
+    ast.y += ast.vy * worldDt;
 
     if (ast.y + ast.h >= GROUND_Y) {
       spawnParticles(ast.x + ast.w / 2, GROUND_Y, "#ff7b39", 14);
@@ -563,8 +654,7 @@ function update(dt) {
       ufo.x = W + 100;
       playBeep(520, 0.25, "sine", 880);
     }
-    // Patrol across upper sky
-    ufo.x += ufo.dir * 340 * dt;
+    ufo.x += ufo.dir * 340 * worldDt;
     if (ufo.x < 140) {
       ufo.x = 140;
       ufo.dir = 1;
@@ -573,7 +663,7 @@ function update(dt) {
       ufo.dir = -1;
     }
 
-    ufoBombTimer -= dt;
+    ufoBombTimer -= worldDt;
     if (ufoBombTimer <= 0) {
       bombs.push({
         x: ufo.x + ufo.w / 2 - 14,
@@ -585,8 +675,7 @@ function update(dt) {
       ufoBombTimer = 0.78 + Math.random() * 0.35;
     }
   } else if (ufo.active) {
-    // Fly offscreen once 1000-point cycle completes
-    ufo.x += 560 * dt;
+    ufo.x += 560 * worldDt;
     if (ufo.x > W + 160) {
       ufo.active = false;
     }
@@ -595,7 +684,7 @@ function update(dt) {
   // Update UFO explosive bombs
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
-    b.y += b.vy * dt;
+    b.y += b.vy * worldDt;
     if (b.y + b.h >= GROUND_Y) {
       spawnParticles(b.x + b.w / 2, GROUND_Y, "#facc15", 20);
       playBeep(95, 0.22, "sawtooth", 38);
@@ -613,7 +702,7 @@ function update(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 
-  // Forgiving hitbox
+  // Forgiving hitbox with Energy Shield absorption
   const hitbox = {
     x: player.x + 7,
     y: player.y + 7,
@@ -621,14 +710,40 @@ function update(dt) {
     h: player.h - 12
   };
 
-  for (const r of rocks) {
-    if (aabb(hitbox, r)) return triggerGameOver();
+  for (let i = rocks.length - 1; i >= 0; i--) {
+    const r = rocks[i];
+    if (aabb(hitbox, r)) {
+      if (powerState.shield) {
+        consumeShield(r.x + r.w / 2, r.y + r.h / 2);
+        rocks.splice(i, 1);
+      } else {
+        return triggerGameOver();
+      }
+    }
   }
-  for (const ast of asteroids) {
-    if (ast.warn <= 0 && aabb(hitbox, ast)) return triggerGameOver();
+
+  for (let i = asteroids.length - 1; i >= 0; i--) {
+    const ast = asteroids[i];
+    if (ast.warn <= 0 && aabb(hitbox, ast)) {
+      if (powerState.shield) {
+        consumeShield(ast.x + ast.w / 2, ast.y + ast.h / 2);
+        asteroids.splice(i, 1);
+      } else {
+        return triggerGameOver();
+      }
+    }
   }
-  for (const b of bombs) {
-    if (aabb(hitbox, b)) return triggerGameOver();
+
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const b = bombs[i];
+    if (aabb(hitbox, b)) {
+      if (powerState.shield) {
+        consumeShield(b.x + b.w / 2, b.y + b.h / 2);
+        bombs.splice(i, 1);
+      } else {
+        return triggerGameOver();
+      }
+    }
   }
 }
 
@@ -695,6 +810,51 @@ function drawPlayer() {
     ctx.fillRect(px + 12, py + player.h - 12, 8, 6);
     ctx.fillRect(px + 26, py + player.h - 12, 8, 12);
   }
+
+  // Energy Shield pixel aura when active
+  if (powerState.shield) {
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(px - 8, py - 8, player.w + 16, player.h + 14);
+    ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+    ctx.fillRect(px - 8, py - 8, player.w + 16, player.h + 14);
+  }
+}
+
+function drawPowerups() {
+  for (const p of activePowerups) {
+    const px = Math.floor(p.x);
+    const py = Math.floor(p.y);
+
+    if (p.type === "SHIELD") {
+      // Cyan Energy Shield orb
+      ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.fillRect(px - 4, py - 4, p.w + 8, p.h + 8);
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(px + 4, py, p.w - 8, p.h);
+      ctx.fillRect(px, py + 4, p.w, p.h - 8);
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillRect(px + 8, py + 8, p.w - 16, p.h - 16);
+      // Pixel 'S' emblem
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(px + 13, py + 11, 10, 4);
+      ctx.fillRect(px + 13, py + 16, 10, 4);
+      ctx.fillRect(px + 13, py + 21, 10, 4);
+    } else {
+      // Purple Slow-Mo Chrono orb
+      ctx.fillStyle = "rgba(192, 132, 252, 0.28)";
+      ctx.fillRect(px - 4, py - 4, p.w + 8, p.h + 8);
+      ctx.fillStyle = "#7e22ce";
+      ctx.fillRect(px + 4, py, p.w - 8, p.h);
+      ctx.fillRect(px, py + 4, p.w, p.h - 8);
+      ctx.fillStyle = "#e9d5ff";
+      ctx.fillRect(px + 8, py + 8, p.w - 16, p.h - 16);
+      // Pixel clock hands
+      ctx.fillStyle = "#3b0764";
+      ctx.fillRect(px + 16, py + 10, 4, 10);
+      ctx.fillRect(px + 16, py + 16, 8, 4);
+    }
+  }
 }
 
 function drawRock(r) {
@@ -733,15 +893,12 @@ function drawUfoAndBombs() {
   if (ufo.active) {
     const ux = Math.floor(ufo.x);
     const uy = Math.floor(ufo.y);
-    // Dome
     ctx.fillStyle = "#38bdf8";
     ctx.fillRect(ux + 26, uy, 44, 16);
-    // Hull
     ctx.fillStyle = "#a855f7";
     ctx.fillRect(ux + 8, uy + 14, 80, 16);
     ctx.fillStyle = "#e879f9";
     ctx.fillRect(ux, uy + 20, 96, 8);
-    // Lights
     ctx.fillStyle = "#fde047";
     ctx.fillRect(ux + 18, uy + 22, 8, 4);
     ctx.fillRect(ux + 44, uy + 22, 8, 4);
@@ -749,11 +906,9 @@ function drawUfoAndBombs() {
   }
 
   for (const b of bombs) {
-    // Ground blast warning indicator
     ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
     ctx.fillRect(b.x - 10, GROUND_Y - 5, b.w + 20, 5);
 
-    // Explosive bomb body
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 4);
     ctx.fillRect(b.x, b.y + 8, b.w, b.h - 12);
@@ -772,8 +927,13 @@ function render() {
   ctx.fillStyle = day ? "#7dd3fc" : "#0f172a";
   ctx.fillRect(0, 0, W, H);
 
+  // Subtle purple tint when Slow-Mo Chrono is active
+  if (powerState.slowMoTimer > 0) {
+    ctx.fillStyle = "rgba(168, 85, 247, 0.14)";
+    ctx.fillRect(0, 0, W, H);
+  }
+
   if (day) {
-    // Sun & pixel clouds
     ctx.fillStyle = "#fde047";
     ctx.fillRect(W - 210, 72, 60, 60);
     ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
@@ -782,7 +942,6 @@ function render() {
       ctx.fillRect(c.x + 16, c.y - 12, c.w - 32, 14);
     }
   } else {
-    // Stars & crescent moon
     ctx.fillStyle = "#e2e8f0";
     for (const s of stars) ctx.fillRect(s.x, s.y, s.size, s.size);
     ctx.fillStyle = "#fef08a";
@@ -791,7 +950,6 @@ function render() {
     ctx.fillRect(W - 190, 75, 42, 42);
   }
 
-  // Parallax mountains
   for (const layer of mountainLayers) drawMountains(layer, day);
 
   // Ground
@@ -800,9 +958,10 @@ function render() {
   ctx.fillStyle = day ? "#16a34a" : "#475569";
   ctx.fillRect(0, GROUND_Y, W, 8);
 
-  // Obstacles, UFO & player
+  // Obstacles, Power-ups, UFO & Player
   for (const r of rocks) drawRock(r);
   for (const ast of asteroids) drawAsteroid(ast);
+  drawPowerups();
   drawUfoAndBombs();
   drawPlayer();
 
@@ -812,7 +971,7 @@ function render() {
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
 
-  // Top-right HUD (Player callsign, 3x banner, Hi & current score)
+  // Top-right HUD (Player callsign, Hi & current score)
   ctx.fillStyle = day ? "#0f172a" : "#f8fafc";
   ctx.font = "bold 24px 'Courier New', monospace";
   ctx.textAlign = "right";
@@ -823,10 +982,33 @@ function render() {
     46
   );
 
+  let statusLineY = 78;
   if (ufoMode && state === "PLAYING") {
     ctx.fillStyle = "#dc2626";
     ctx.font = "bold 22px 'Courier New', monospace";
-    ctx.fillText("UFO FRENZY • 3X SCORE!", W - 36, 78);
+    ctx.fillText("UFO FRENZY • 3X SCORE!", W - 36, statusLineY);
+    statusLineY += 28;
+  }
+
+  // Active power-up HUD indicators
+  if (powerState.shield && state === "PLAYING") {
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 20px 'Courier New', monospace";
+    ctx.fillText("ENERGY SHIELD: ACTIVE", W - 36, statusLineY);
+    statusLineY += 26;
+  }
+
+  if (powerState.slowMoTimer > 0 && state === "PLAYING") {
+    ctx.fillStyle = "#c084fc";
+    ctx.font = "bold 20px 'Courier New', monospace";
+    ctx.fillText(`CHRONO SLOW-MO: ${powerState.slowMoTimer.toFixed(1)}S`, W - 36, statusLineY);
+    // Progress bar under Slow-Mo text
+    const barW = 190;
+    const pct = powerState.slowMoTimer / SLOWMO_DURATION;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.fillRect(W - 36 - barW, statusLineY + 6, barW, 8);
+    ctx.fillStyle = "#c084fc";
+    ctx.fillRect(W - 36 - barW, statusLineY + 6, Math.floor(barW * pct), 8);
   }
 
   // Overlays
@@ -842,7 +1024,7 @@ function render() {
     ctx.fillText("SPACE / W / UP TO JUMP  •  DOWN / S TO DUCK  •  P / ESC TO PAUSE", W / 2, H / 2 + 14);
     ctx.fillStyle = "#94a3b8";
     ctx.font = "18px 'Courier New', monospace";
-    ctx.fillText("500 PTS: DAYTIME  •  700-1000 PTS: UFO 3X FRENZY", W / 2, H / 2 + 56);
+    ctx.fillText("COLLECT SHIELD & CHRONO ORBS (400-700 PTS) • 700-1000: UFO 3X", W / 2, H / 2 + 56);
   } else if (state === "PAUSED") {
     ctx.fillStyle = "rgba(11, 14, 23, 0.72)";
     ctx.fillRect(0, 0, W, H);
@@ -868,7 +1050,6 @@ function render() {
       H / 2 - 62
     );
 
-    // Mini Top 5 summary on Game Over screen
     ctx.fillStyle = "#5eead4";
     ctx.font = "bold 20px 'Courier New', monospace";
     ctx.fillText("— TOP 5 LEADERBOARD —", W / 2, H / 2 - 16);
