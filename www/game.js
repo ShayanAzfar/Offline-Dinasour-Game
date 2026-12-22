@@ -45,6 +45,48 @@ const leaderboardList = document.getElementById("leaderboard-list");
 const btnChangeName = document.getElementById("btn-change-name");
 const btnCloseLb = document.getElementById("btn-close-lb");
 
+const btnSkins = document.getElementById("btn-skins");
+const skinsModal = document.getElementById("skins-modal");
+const skinsGrid = document.getElementById("skins-grid");
+const skinsBestLabel = document.getElementById("skins-best-label");
+const btnCloseSkins = document.getElementById("btn-close-skins");
+
+const btnSfx = document.getElementById("btn-sfx");
+let sfxEnabled = localStorage.getItem("asteroid_runner_sfx") !== "off";
+let toastMessage = "";
+let toastTimer = 0;
+let unlockedMilestones = new Set();
+
+function updateSfxButton() {
+  if (btnSfx) btnSfx.textContent = sfxEnabled ? "SFX: ON" : "SFX: OFF";
+}
+updateSfxButton();
+
+if (btnSfx) {
+  btnSfx.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    sfxEnabled = !sfxEnabled;
+    localStorage.setItem("asteroid_runner_sfx", sfxEnabled ? "on" : "off");
+    updateSfxButton();
+    if (sfxEnabled) playBeep(520, 0.08, "triangle", 600);
+  });
+}
+
+function showToast(text) {
+  toastMessage = text;
+  toastTimer = 2.6;
+}
+
+const SKINS = [
+  { id: "teal", name: "CYBER TEAL", reqScore: 0, body: "#5eead4", tail: "#2dd4bf", eye: "#0b0e17" },
+  { id: "crimson", name: "CRIMSON REX", reqScore: 250, body: "#fb7185", tail: "#e11d48", eye: "#fef08a" },
+  { id: "gold", name: "SOLAR GOLD", reqScore: 500, body: "#fde047", tail: "#eab308", eye: "#0f172a" },
+  { id: "violet", name: "NEBULA VOID", reqScore: 750, body: "#c084fc", tail: "#9333ea", eye: "#38bdf8" },
+  { id: "omega", name: "OMEGA WHITE", reqScore: 1000, body: "#f8fafc", tail: "#38bdf8", eye: "#ef4444" }
+];
+
+let selectedSkinId = "teal";
+
 // Player (procedural pixel runner)
 const player = {
   x: 160,
@@ -97,6 +139,7 @@ const mountainLayers = [
 // Web Audio synthesizer
 let audioCtx = null;
 function playBeep(freq, duration, type = "square", slide = 0) {
+  if (!sfxEnabled) return;
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
@@ -111,7 +154,7 @@ function playBeep(freq, duration, type = "square", slide = 0) {
     gain.connect(audioCtx.destination);
     osc.start();
     osc.stop(audioCtx.currentTime + duration);
-  } catch (_) {}
+  } catch (_) { }
 }
 
 // Leaderboard storage & API helpers
@@ -131,6 +174,7 @@ function saveLocalLeaderboard(entries) {
 function syncPersonalBest() {
   if (!playerName) {
     highScore = 0;
+    loadSelectedSkin();
     return;
   }
   const savedPersonal = Number(localStorage.getItem(`asteroid_hi_${playerName.toUpperCase()}`) || 0);
@@ -138,6 +182,7 @@ function syncPersonalBest() {
     (entry) => entry.name.toUpperCase() === playerName.toUpperCase()
   );
   highScore = Math.max(savedPersonal, boardMatch ? Number(boardMatch.score) : 0);
+  loadSelectedSkin();
 }
 
 async function fetchLeaderboard() {
@@ -154,7 +199,82 @@ async function fetchLeaderboard() {
       syncPersonalBest();
       renderLeaderboardList();
     }
-  } catch (_) {}
+  } catch (_) { }
+}
+
+function getActiveSkin() {
+  const found = SKINS.find((s) => s.id === selectedSkinId);
+  if (found && highScore >= found.reqScore) return found;
+  return SKINS[0];
+}
+
+function loadSelectedSkin() {
+  const key = `asteroid_skin_${(playerName || "GUEST").toUpperCase()}`;
+  const saved = localStorage.getItem(key) || "teal";
+  const match = SKINS.find((s) => s.id === saved);
+  selectedSkinId = match && highScore >= match.reqScore ? match.id : "teal";
+}
+
+function selectSkin(skinId) {
+  const skin = SKINS.find((s) => s.id === skinId);
+  if (!skin || highScore < skin.reqScore) return;
+  selectedSkinId = skin.id;
+  const key = `asteroid_skin_${(playerName || "GUEST").toUpperCase()}`;
+  localStorage.setItem(key, selectedSkinId);
+  playBeep(540, 0.08, "triangle", 720);
+  renderSkinsGrid();
+}
+
+function renderSkinsGrid() {
+  if (!skinsGrid) return;
+  if (skinsBestLabel) {
+    skinsBestLabel.textContent = `YOUR BEST SCORE: ${String(highScore).padStart(5, "0")}`;
+  }
+  skinsGrid.innerHTML = "";
+
+  SKINS.forEach((skin) => {
+    const unlocked = highScore >= skin.reqScore;
+    const equipped = selectedSkinId === skin.id;
+
+    const row = document.createElement("div");
+    row.className = `skin-row${equipped ? " equipped" : ""}${!unlocked ? " locked" : ""}`;
+
+    const swatch = document.createElement("div");
+    swatch.className = "skin-swatch";
+    swatch.style.background = skin.body;
+    swatch.style.borderColor = skin.tail;
+
+    const info = document.createElement("div");
+    info.className = "skin-info";
+    const title = document.createElement("strong");
+    title.textContent = skin.name;
+    const req = document.createElement("span");
+    req.textContent = skin.reqScore === 0 ? "DEFAULT RUNNER" : `UNLOCK AT ${skin.reqScore} PTS`;
+    info.appendChild(title);
+    info.appendChild(req);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "skin-action-btn";
+    if (!unlocked) {
+      btn.textContent = "LOCKED";
+      btn.disabled = true;
+    } else if (equipped) {
+      btn.textContent = "EQUIPPED";
+      btn.disabled = true;
+    } else {
+      btn.textContent = "EQUIP";
+      btn.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        selectSkin(skin.id);
+      });
+    }
+
+    row.appendChild(swatch);
+    row.appendChild(info);
+    row.appendChild(btn);
+    skinsGrid.appendChild(row);
+  });
 }
 
 async function submitScoreToLeaderboard(name, finalScore) {
@@ -188,7 +308,7 @@ async function submitScoreToLeaderboard(name, finalScore) {
       saveLocalLeaderboard(leaderboardData);
       renderLeaderboardList();
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function renderLeaderboardList() {
@@ -221,6 +341,7 @@ function openNamePrompt() {
   if (playerNameInput) playerNameInput.value = playerName;
   if (nameModal) nameModal.classList.remove("hidden");
   if (leaderboardModal) leaderboardModal.classList.add("hidden");
+  if (skinsModal) skinsModal.classList.add("hidden");
   setTimeout(() => playerNameInput && playerNameInput.focus(), 50);
 }
 
@@ -273,6 +394,30 @@ if (btnChangeName) {
   });
 }
 
+if (btnSkins) {
+  btnSkins.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (state === "PLAYING") {
+      state = "PAUSED";
+      if (btnPause) btnPause.textContent = "RESUME";
+    }
+    renderSkinsGrid();
+    skinsModal.classList.remove("hidden");
+  });
+}
+
+if (btnCloseSkins) {
+  btnCloseSkins.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    skinsModal.classList.add("hidden");
+    if (state === "PAUSED") {
+      state = "PLAYING";
+      lastTime = performance.now();
+      if (btnPause) btnPause.textContent = "PAUSE";
+    }
+  });
+}
+
 // Responsive 16:9 canvas scaling for PC, tablet & phone
 function resizeCanvas() {
   const aspect = W / H;
@@ -292,12 +437,18 @@ function resizeCanvas() {
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
+// Modal state helper
+function isModalOpen() {
+  return (
+    (nameModal && !nameModal.classList.contains("hidden")) ||
+    (leaderboardModal && !leaderboardModal.classList.contains("hidden")) ||
+    (skinsModal && !skinsModal.classList.contains("hidden"))
+  );
+}
+
 // Pause / Resume toggle
 function togglePause() {
-  if (
-    (nameModal && !nameModal.classList.contains("hidden")) ||
-    (leaderboardModal && !leaderboardModal.classList.contains("hidden"))
-  ) {
+  if (isModalOpen()) {
     return;
   }
   if (state === "PLAYING") {
@@ -318,14 +469,6 @@ if (btnPause) {
     e.stopPropagation();
     togglePause();
   });
-}
-
-// Input controls
-function isModalOpen() {
-  return (
-    (nameModal && !nameModal.classList.contains("hidden")) ||
-    (leaderboardModal && !leaderboardModal.classList.contains("hidden"))
-  );
 }
 
 function triggerJump() {
@@ -424,10 +567,12 @@ function spawnRandomPowerup() {
 function activatePowerup(type) {
   if (type === "SHIELD") {
     powerState.shield = true;
+    showToast("ENERGY SHIELD ACTIVATED!");
     spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#38bdf8", 18);
     playBeep(520, 0.12, "triangle", 880);
   } else if (type === "SLOWMO") {
     powerState.slowMoTimer = SLOWMO_DURATION;
+    showToast("CHRONO SLOW-MO (5.0S)!");
     spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#c084fc", 18);
     playBeep(660, 0.18, "sine", 330);
   }
@@ -451,6 +596,8 @@ function resetGame() {
   activePowerups = [];
   powerState.shield = false;
   powerState.slowMoTimer = 0;
+  toastTimer = 0;
+  unlockedMilestones = new Set();
   // First power-up spawns randomly between score 400 and 700
   nextPowerupScore = 400 + Math.floor(Math.random() * 301);
   ufo.active = false;
@@ -519,6 +666,24 @@ function update(dt) {
 
   baseProgress += baseDelta;
   score += baseDelta * multiplier;
+
+  if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
+
+  const currentInt = Math.floor(score);
+  if (currentInt >= 250 && !unlockedMilestones.has(250)) {
+    unlockedMilestones.add(250);
+    showToast("MILESTONE: 250 PTS • CRIMSON REX SKIN!");
+  } else if (currentInt >= 500 && !unlockedMilestones.has(500)) {
+    unlockedMilestones.add(500);
+    showToast("DAYBREAK 500 PTS • SOLAR GOLD SKIN!");
+  } else if (currentInt >= 700 && !unlockedMilestones.has(700)) {
+    unlockedMilestones.add(700);
+    showToast("WARNING: UFO 3X FRENZY INCOMING!");
+  } else if (currentInt >= 1000 && !unlockedMilestones.has(1000)) {
+    unlockedMilestones.add(1000);
+    showToast("1000 PTS SURVIVED • OMEGA WHITE SKIN!");
+  }
+
 
   // Check if score reached random 400-700 power-up spawn threshold
   if (score >= nextPowerupScore) {
@@ -790,15 +955,16 @@ function drawMountains(layer, day) {
 function drawPlayer() {
   const px = Math.floor(player.x);
   const py = Math.floor(player.y);
+  const skin = getActiveSkin();
 
-  ctx.fillStyle = "#5eead4";
+  ctx.fillStyle = skin.body;
   ctx.fillRect(px + 8, py + 8, player.w - 16, player.h - 20);
   ctx.fillRect(px + 14, py, player.w - 14, 22);
-  ctx.fillStyle = "#0b0e17";
+  ctx.fillStyle = skin.eye;
   ctx.fillRect(px + player.w - 12, py + 6, 6, 6);
-  ctx.fillStyle = "#2dd4bf";
+  ctx.fillStyle = skin.tail;
   ctx.fillRect(px, py + 16, 10, 14);
-  ctx.fillStyle = "#5eead4";
+  ctx.fillStyle = skin.body;
 
   if (!player.grounded) {
     ctx.fillRect(px + 12, py + player.h - 12, 8, 12);
@@ -811,7 +977,6 @@ function drawPlayer() {
     ctx.fillRect(px + 26, py + player.h - 12, 8, 12);
   }
 
-  // Energy Shield pixel aura when active
   if (powerState.shield) {
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 4;
@@ -1011,6 +1176,19 @@ function render() {
     ctx.fillRect(W - 36 - barW, statusLineY + 6, Math.floor(barW * pct), 8);
   }
 
+    if (toastTimer > 0 && state === "PLAYING") {
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(W / 2 - 290, 96, 580, 40);
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(W / 2 - 290, 96, 580, 40);
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 18px 'Courier New', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(toastMessage, W / 2, 122);
+  }
+
+
   // Overlays
   if (state === "START") {
     ctx.fillStyle = "rgba(11, 14, 23, 0.72)";
@@ -1091,5 +1269,6 @@ if (!playerName) {
   openNamePrompt();
 } else {
   syncPersonalBest();
+  loadSelectedSkin();
 }
 requestAnimationFrame(loop);

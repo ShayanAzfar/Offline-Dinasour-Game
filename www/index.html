@@ -30,7 +30,20 @@
 
     <!-- Top 5 Leaderboard & Pause Buttons -->
     <button id="btn-leaderboard" type="button" aria-label="Leaderboard">TOP 5</button>
+    <button id="btn-sfx" type="biutton" aria-label="Toggle Sound">SFX: ON</button>
     <button id="btn-pause" type="button" aria-label="Pause">PAUSE</button>
+    <button id="btn-skins" type="button" aria-label="Skins">SKINS</button>
+
+    <div id="skins-modal" class="overlay-modal hidden">
+      <div class="modal-card">
+        <h2>RUNNER SKINS</h2>
+        <p id="skins-best-label">YOUR BEST: 00000</p>
+        <div id="skins-grid"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-close-skins">CLOSE</button>
+        </div>
+      </div>
+    </div>
 
     <div id="leaderboard-modal" class="overlay-modal hidden">
       <div class="modal-card">
