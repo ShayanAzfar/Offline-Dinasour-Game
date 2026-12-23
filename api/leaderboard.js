@@ -1,6 +1,6 @@
-const { MongoClient } = require("mongodb");
+import { MongoClient } from "mongodb";
 
-const uri = process.env.MONGODB_URI;
+const uri = (process.env.MONGODB_URI || "").trim().replace(/^["']|["']$/g, "");
 let cachedClient = null;
 
 async function getCollection() {
@@ -14,7 +14,7 @@ async function getCollection() {
   return cachedClient.db("asteroid_runner").collection("leaderboard");
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -68,4 +68,4 @@ module.exports = async function handler(req, res) {
     console.error("Leaderboard API error:", err);
     return res.status(500).json({ ok: false, error: err.message });
   }
-};
+}
